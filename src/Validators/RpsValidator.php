@@ -30,6 +30,44 @@ class RpsValidator
         }
     }
 
+    /**
+     * Campos obrigatórios (minOccurs=1) do tpRPS no XSD v02.
+     * Usa isset/'' em vez de empty() para aceitar o valor 0 (ex.: ValorIPI=0, ExigibilidadeSuspensa=0).
+     */
+    private static function validateLayout2RequiredFields(array $item)
+    {
+        $filled = function ($value) {
+            return isset($value) && $value !== '' && $value !== [];
+        };
+
+        foreach ([RpsEnum::IPI_VALUE, RpsEnum::EXIGIBILITY_SUSPENDED, RpsEnum::NBS] as $field) {
+            if (!$filled($item[$field] ?? null)) {
+                throw new InvalidParam(' ' . $field, 'valor obrigatório no layout 2');
+            }
+        }
+
+        $gpPrestacao = isset($item['gpPrestacao']) && is_array($item['gpPrestacao']) ? $item['gpPrestacao'] : [];
+        if (!$filled($item[RpsEnum::PRESTATION_LOCATION_CODE] ?? null)
+            && !$filled($item[RpsEnum::PRESTATION_COUNTRY_CODE] ?? null)
+            && !$filled($gpPrestacao[RpsEnum::PRESTATION_LOCATION_CODE] ?? null)
+            && !$filled($gpPrestacao[RpsEnum::PRESTATION_COUNTRY_CODE] ?? null)) {
+            throw new InvalidParam(' cLocPrestacao/cPaisPrestacao', 'um dos dois é obrigatório no layout 2');
+        }
+
+        $ibscbs = $item[RpsEnum::IBS_CBS] ?? [];
+        if (!is_array($ibscbs) || empty($ibscbs)) {
+            throw new InvalidParam(' IBSCBS', 'grupo obrigatório no layout 2');
+        }
+        foreach (['finNFSe', 'indFinal', 'cIndOp', 'indDest'] as $field) {
+            if (!$filled($ibscbs[$field] ?? null)) {
+                throw new InvalidParam(' IBSCBS/' . $field, 'valor obrigatório no layout 2');
+            }
+        }
+        if (!$filled($ibscbs['valores'][RpsEnum::TRIBUTES_GROUP][RpsEnum::G_IBS_CBS]['cClassTrib'] ?? null)) {
+            throw new InvalidParam(' IBSCBS/valores/trib/gIBSCBS/cClassTrib', 'valor obrigatório no layout 2');
+        }
+    }
+
     public static function validateRps(BaseInformation $baseInformation, $rps2)
     {
         $rpsOK = [];
@@ -70,6 +108,8 @@ class RpsValidator
                 if (empty($item[RpsEnum::INITIAL_CHARGED_VALUE]) && empty($item[RpsEnum::FINAL_CHARGED_VALUE])) {
                     throw new InvalidParam('Para layout 2 informe ValorInicialCobrado ou ValorFinalCobrado');
                 }
+
+                self::validateLayout2RequiredFields($item);
             }
 
             if (method_exists($baseInformation, 'getLayoutVersion') && $baseInformation->getLayoutVersion() === 2 && method_exists(Certificate::class, 'rpsSignatureStringV2')) {

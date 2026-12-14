@@ -144,7 +144,7 @@ abstract class NfAbstract implements InputTransformer
             // Campos complexos / grupos (arrays) - Layout 2
 
             // Taker
-            $taker = $this->makeCPFCNPJTaker($extraInformations);
+            $taker = $this->makeCPFCNPJTaker($extraInformations, $information);
             if($taker != null) {
                 $rps[RpsEnum::CPFCNPJ_TAKER] = $taker;
             }
@@ -177,7 +177,16 @@ abstract class NfAbstract implements InputTransformer
             if (isset($extraInformations[RpsEnum::DISCRIMINATION]))
                 $rps[RpsEnum::DISCRIMINATION] = $extraInformations[RpsEnum::DISCRIMINATION];
 
-            // Optional Fields
+            // Optional Fields (ordem do XSD: carga tributária antes de CodigoCEI)
+            if (isset($extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY]) && !empty($extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY]) )
+                $rps[RpsEnum::TAX_VALUE_INTERMEDIARY] = $extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY];
+
+            if (isset($extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY]) && !empty($extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY]) )
+                $rps[RpsEnum::TAX_PERCENT_INTERMEDIARY] = $extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY];
+
+            if (isset($extraInformations[RpsEnum::TAX_ORIGIN]) && !empty($extraInformations[RpsEnum::TAX_ORIGIN]) )
+                $rps[RpsEnum::TAX_ORIGIN] = $extraInformations[RpsEnum::TAX_ORIGIN];
+
             if (isset($extraInformations[RpsEnum::CEI_CODE]) && !empty($extraInformations[RpsEnum::CEI_CODE]) )
                 $rps[RpsEnum::CEI_CODE] = $extraInformations[RpsEnum::CEI_CODE];
 
@@ -189,15 +198,6 @@ abstract class NfAbstract implements InputTransformer
 
             if (isset($extraInformations[RpsEnum::ENCAPSULATION_NUMBER]) && !empty($extraInformations[RpsEnum::ENCAPSULATION_NUMBER]))
                 $rps[RpsEnum::ENCAPSULATION_NUMBER] = $extraInformations[RpsEnum::ENCAPSULATION_NUMBER];
-
-            if (isset($extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY]) && !empty($extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY]) )
-                $rps[RpsEnum::TAX_VALUE_INTERMEDIARY] = $extraInformations[RpsEnum::TAX_VALUE_INTERMEDIARY];
-
-            if (isset($extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY]) && !empty($extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY]) )
-                $rps[RpsEnum::TAX_PERCENT_INTERMEDIARY] = $extraInformations[RpsEnum::TAX_PERCENT_INTERMEDIARY];
-
-            if (isset($extraInformations[RpsEnum::TAX_ORIGIN]) && !empty($extraInformations[RpsEnum::TAX_ORIGIN]) )
-                $rps[RpsEnum::TAX_ORIGIN] = $extraInformations[RpsEnum::TAX_ORIGIN];
 
             if (method_exists($information, 'getLayoutVersion') && $information->getLayoutVersion() === 1) {
                 // campos simples adicionados no layout 2, remover da versão 1
@@ -217,6 +217,11 @@ abstract class NfAbstract implements InputTransformer
                     }
                 }
 
+                // atvEvento vem antes do grupo gpPrestacao no XSD
+                if (!empty($extraInformations[RpsEnum::ACTIVITY_EVENT])) {
+                    $rps[RpsEnum::ACTIVITY_EVENT] = $extraInformations[RpsEnum::ACTIVITY_EVENT];
+                }
+
                 $prestacao = isset($extraInformations['gpPrestacao']) && is_array($extraInformations['gpPrestacao'])
                     ? $extraInformations['gpPrestacao']
                     : [];
@@ -232,11 +237,8 @@ abstract class NfAbstract implements InputTransformer
                     $rps[RpsEnum::PRESTATION_LOCATION_CODE] = $prestacao[RpsEnum::PRESTATION_LOCATION_CODE];
                 }
 
-                // grupos (nós) do layout 2 (arrays/objetos)
-                foreach (RpsEnum::complexTypes() as $group) {
-                    if (isset($extraInformations[$group]) && !empty($extraInformations[$group])) {
-                        $rps[$group] = $extraInformations[$group];
-                    }
+                if (!empty($extraInformations[RpsEnum::IBS_CBS])) {
+                    $rps[RpsEnum::IBS_CBS] = $this->orderIbsCbs($extraInformations[RpsEnum::IBS_CBS]);
                 }
             }
 
@@ -248,7 +250,7 @@ abstract class NfAbstract implements InputTransformer
         ];
     }
 
-    private function makeCPFCNPJTaker($extraInformations)
+    private function makeCPFCNPJTaker($extraInformations, BaseInformation $information = null)
     {
         if (isset($extraInformations[SimpleFieldsEnum::CPF]))
             return [SimpleFieldsEnum::CPF => $extraInformations[SimpleFieldsEnum::CPF]];
@@ -256,7 +258,40 @@ abstract class NfAbstract implements InputTransformer
         if (isset($extraInformations[SimpleFieldsEnum::CNPJ]))
             return [SimpleFieldsEnum::CNPJ => $extraInformations[SimpleFieldsEnum::CNPJ]];
 
+        // Layout 2: tomador estrangeiro (tpCPFCNPJNIF)
+        if ($information !== null && $information->getLayoutVersion() === 2) {
+            if (isset($extraInformations[RpsEnum::NIF_TAKER]) && $extraInformations[RpsEnum::NIF_TAKER] !== '')
+                return [RpsEnum::NIF_TAKER => $extraInformations[RpsEnum::NIF_TAKER]];
+
+            if (isset($extraInformations[RpsEnum::NAO_NIF_TAKER]) && $extraInformations[RpsEnum::NAO_NIF_TAKER] !== '')
+                return [RpsEnum::NAO_NIF_TAKER => $extraInformations[RpsEnum::NAO_NIF_TAKER]];
+        }
+
         return null;
+    }
+
+    /**
+     * Ordena IBSCBS (e IBSCBS/valores) conforme a sequência do XSD v02.
+     * Chaves desconhecidas são mantidas, depois das conhecidas.
+     */
+    private function orderIbsCbs(array $ibscbs)
+    {
+        if (isset($ibscbs['valores']) && is_array($ibscbs['valores'])) {
+            $ibscbs['valores'] = $this->orderKeys($ibscbs['valores'], RpsEnum::valoresOrder());
+        }
+        return $this->orderKeys($ibscbs, RpsEnum::ibscbsOrder());
+    }
+
+    private function orderKeys(array $data, array $order)
+    {
+        $ordered = [];
+        foreach ($order as $key) {
+            if (array_key_exists($key, $data)) {
+                $ordered[$key] = $data[$key];
+                unset($data[$key]);
+            }
+        }
+        return $ordered + $data;
     }
 
     private function makeCPFCNPJIntermediary($extraInformations)

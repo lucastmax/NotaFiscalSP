@@ -73,6 +73,10 @@ class Rps implements UserRequest
     private $ibscbs = [];      // estrutura livre conforme XSD (tpIBSCBS)
     private $atvEvento = [];   // estrutura livre conforme XSD
 
+    // Tomador estrangeiro (tpCPFCNPJNIF - Layout 2)
+    private $nifTomador;
+    private $naoNifTomador;
+
     private $tipoLogradouro;
     private $logradouro;
     private $numeroEndereco;
@@ -162,17 +166,16 @@ class Rps implements UserRequest
             RpsEnum::FINE_VALUE => $this->valorMulta,
             RpsEnum::INTEREST_VALUE => $this->valorJuros,
             RpsEnum::IPI_VALUE => $this->valorIPI,
-            RpsEnum::DEDUCTION_CIBS_VALUE => $this->valorDeducaoCIBS,
             RpsEnum::EXIGIBILITY_SUSPENDED => $this->exigibilidadeSuspensa,
-            RpsEnum::ONEROSITY => $this->onerosidade,
             RpsEnum::ADVANCE_INSTALLMENT_PAYMENT => $this->pagamentoParceladoAntecipado,
             RpsEnum::NCM => $this->ncm,
             RpsEnum::NBS => $this->nbs,
             RpsEnum::ACTIVITY_EVENT => $this->atvEvento,
             RpsEnum::PRESTATION_LOCATION_CODE => $this->cLocPrestacao,
             'gpPrestacao' => $this->gpPrestacao,
-            RpsEnum::TRIBUTES_GROUP => $this->trib,
-            RpsEnum::IBS_CBS => $this->ibscbs,
+            RpsEnum::IBS_CBS => $this->getIbscbsComTrib(),
+            RpsEnum::NIF_TAKER => $this->nifTomador,
+            RpsEnum::NAO_NIF_TAKER => $this->naoNifTomador,
             SimpleFieldsEnum::TYPE_ADDRESS => $this->tipoLogradouro,
             SimpleFieldsEnum::ADDRESS => $this->logradouro,
             SimpleFieldsEnum::ADDRESS_NUMBER => $this->numeroEndereco,
@@ -978,6 +981,9 @@ class Rps implements UserRequest
         return $this->valorDeducaoCIBS;
     }
 
+    /**
+     * @deprecated ValorDeducaoCIBS não existe no XSD v02; o valor é ignorado na geração do XML.
+     */
     public function setValorDeducaoCIBS($valorDeducaoCIBS)
     {
         $this->valorDeducaoCIBS = $valorDeducaoCIBS;
@@ -1000,6 +1006,9 @@ class Rps implements UserRequest
         return $this->onerosidade;
     }
 
+    /**
+     * @deprecated Onerosidade não existe no XSD v02; o valor é ignorado na geração do XML.
+     */
     public function setOnerosidade($onerosidade)
     {
         $this->onerosidade = $onerosidade;
@@ -1060,6 +1069,7 @@ class Rps implements UserRequest
 
     /**
      * Define o grupo trib (tpTrib), ex.: ['gIBSCBS' => [...]].
+     * No XML ele é gerado em IBSCBS/valores/trib (apenas se o IBSCBS ainda não tiver valores/trib).
      */
     public function setTrib(array $trib)
     {
@@ -1093,6 +1103,50 @@ class Rps implements UserRequest
     public function getIbscbs()
     {
         return $this->ibscbs;
+    }
+
+    /**
+     * IBSCBS com o grupo trib (setTrib/setGIBSCBS) incluído em valores/trib,
+     * sem sobrescrever um valores/trib já informado em setIbscbs.
+     */
+    private function getIbscbsComTrib()
+    {
+        $ibscbs = $this->ibscbs;
+        if (!empty($this->trib) && empty($ibscbs['valores'][RpsEnum::TRIBUTES_GROUP])) {
+            if (!isset($ibscbs['valores']) || !is_array($ibscbs['valores'])) {
+                $ibscbs['valores'] = [];
+            }
+            $ibscbs['valores'][RpsEnum::TRIBUTES_GROUP] = $this->trib;
+        }
+        return $ibscbs;
+    }
+
+    /**
+     * NIF do tomador estrangeiro (usado no lugar de CPF/CNPJ - Layout 2).
+     */
+    public function setNifTomador($nifTomador)
+    {
+        $this->nifTomador = $nifTomador;
+        return $this;
+    }
+
+    public function getNifTomador()
+    {
+        return $this->nifTomador;
+    }
+
+    /**
+     * Motivo de não informar o NIF do tomador estrangeiro (tpNaoNIF - Layout 2).
+     */
+    public function setNaoNifTomador($naoNifTomador)
+    {
+        $this->naoNifTomador = $naoNifTomador;
+        return $this;
+    }
+
+    public function getNaoNifTomador()
+    {
+        return $this->naoNifTomador;
     }
 
     /**

@@ -45,14 +45,20 @@ class RpsEnum
     const FINE_VALUE = 'ValorMulta';
     const INTEREST_VALUE = 'ValorJuros';
     const IPI_VALUE = 'ValorIPI';
+    /** @deprecated não existe no XSD v02 (removido do XML gerado) */
     const DEDUCTION_CIBS_VALUE = 'ValorDeducaoCIBS';
     const EXIGIBILITY_SUSPENDED = 'ExigibilidadeSuspensa';
+    /** @deprecated não existe no XSD v02 (removido do XML gerado) */
     const ONEROSITY = 'Onerosidade';
     const ADVANCE_INSTALLMENT_PAYMENT = 'PagamentoParceladoAntecipado';
     const NCM = 'NCM';
     const NBS = 'NBS';
     const ACTIVITY_EVENT = 'atvEvento';
     const IBS_CBS = 'IBSCBS';
+
+    // Tomador sem CPF/CNPJ (tpCPFCNPJNIF - Layout 2)
+    const NIF_TAKER = 'NIF';
+    const NAO_NIF_TAKER = 'NaoNIF';
 
     // Grupo gpPrestacao (Layout 2)
     const PRESTATION_LOCATION_CODE = 'cLocPrestacao';
@@ -92,9 +98,7 @@ class RpsEnum
             RpsEnum::FINE_VALUE,
             RpsEnum::INTEREST_VALUE,
             RpsEnum::IPI_VALUE,
-            RpsEnum::DEDUCTION_CIBS_VALUE,
             RpsEnum::EXIGIBILITY_SUSPENDED,
-            RpsEnum::ONEROSITY,
             RpsEnum::ADVANCE_INSTALLMENT_PAYMENT,
             RpsEnum::NCM,
             RpsEnum::NBS,
@@ -105,9 +109,25 @@ class RpsEnum
     {
         return [
             RpsEnum::ACTIVITY_EVENT,
-            RpsEnum::TRIBUTES_GROUP,
             RpsEnum::IBS_CBS,
         ];
+    }
+
+    /**
+     * Ordem dos elementos de tpIBSCBS no XSD v02 (xs:sequence).
+     */
+    public static function ibscbsOrder()
+    {
+        return ['finNFSe', 'indFinal', 'cIndOp', 'tpOper', 'gRefNFSe', 'tpEnteGov', 'indDest', 'dest',
+            'valores', 'imovelobra', 'indDoacao', 'cPaisResult', 'gPgtoVinc'];
+    }
+
+    /**
+     * Ordem dos elementos de tpValores no XSD v02 (xs:sequence).
+     */
+    public static function valoresOrder()
+    {
+        return ['gReeRepRes', 'vAjusteBC', 'comExt', RpsEnum::TRIBUTES_GROUP];
     }
 
     public static function takerInformations()
